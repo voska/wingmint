@@ -1,0 +1,58 @@
+version: 2
+project_name: wingmint
+builds:
+  - main: ./cmd/wingmint
+    binary: wingmint
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w -X main.version={{.Version}} -X main.commit={{.Commit}} -X main.date={{.Date}}
+archives:
+  - name_template: "wingmint_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md, SPEC.md, skills/**/*]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+checksum:
+  name_template: checksums.txt
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^chore:", "^ci:", "^test:"]
+brews:
+  - name: wingmint
+    skip_upload: auto
+    directory: Formula
+    homepage: "https://github.com/voska/wingmint"
+    description: "Wingmint flying club CLI for humans and AI agents"
+    license: MIT
+    repository:
+      owner: voska
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    commit_author:
+      name: voska-bot
+      email: bot@voska.dev
+    install: |
+      bin.install "wingmint"
+    test: |
+      assert_equal "success", JSON.parse(shell_output("#{bin}/wingmint schema exit-codes --json")).first.fetch("name")
+scoops:
+  - name: wingmint
+    skip_upload: auto
+    homepage: "https://github.com/voska/wingmint"
+    description: "Wingmint flying club CLI for humans and AI agents"
+    license: MIT
+    repository:
+      owner: voska
+      name: scoop-bucket
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    commit_author:
+      name: voska-bot
+      email: bot@voska.dev
+release:
+  github:
+    owner: voska
+    name: wingmint
