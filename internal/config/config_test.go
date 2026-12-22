@@ -1,7 +1,9 @@
 package config
 
 import (
+	"strconv"
 	"testing"
+	"testing/quick"
 )
 
 func TestConfigSaveAndLoad(t *testing.T) {
@@ -71,6 +73,20 @@ func TestValidateProfileName(t *testing.T) {
 	for _, bad := range []string{"", "../etc", "a/b", "bad name", "?x"} {
 		if err := ValidateProfileName(bad); err == nil {
 			t.Fatalf("ValidateProfileName(%q) = nil, want error", bad)
+		}
+	}
+}
+
+func TestOriginPortIsolation(t *testing.T) {
+	if err := quick.Check(func(port uint16) bool {
+		got := Origin("https://EXAMPLE.test:" + strconv.Itoa(int(port)) + "/api/v1/")
+		return (got == Origin("https://example.test")) == (port == 443)
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"", "https://:443", "http://example.test", "https://host:99999", "https://user@host"} {
+		if Origin(invalid) != "" {
+			t.Errorf("accepted invalid origin %q", invalid)
 		}
 	}
 }

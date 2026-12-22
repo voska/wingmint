@@ -109,19 +109,19 @@ wingmint maintenance squawks list --status open
 
 ## Exit Codes
 
-| Code | Name | Meaning |
-| --- | --- | --- |
-| `0` | `success` | Completed |
-| `1` | `error` | General error |
-| `2` | `usage` | Invalid usage, flags, or validation error (`400`, `422`) |
-| `3` | `empty` | Query returned zero results |
-| `4` | `auth_required` | Missing, invalid, or revoked API key (`401`) |
-| `5` | `not_found` | Resource not found (`404`) |
-| `6` | `forbidden` | Permission denied or inactive membership (`403`) |
-| `7` | `rate_limited` | Rate limit exceeded (`429`) |
-| `8` | `retryable` | Transient server or network error (`5xx`, timeout) |
-| `9` | `domain_error` | Booking conflict or pilot eligibility gate block (`409`) |
-| `10` | `config_error` | Local config or keyring error |
+| Code | Name            | Meaning                                                  |
+| ---- | --------------- | -------------------------------------------------------- |
+| `0`  | `success`       | Completed                                                |
+| `1`  | `error`         | General error                                            |
+| `2`  | `usage`         | Invalid usage, flags, or validation error (`400`, `422`) |
+| `3`  | `empty`         | Query returned zero results                              |
+| `4`  | `auth_required` | Missing, invalid, or revoked API key (`401`)             |
+| `5`  | `not_found`     | Resource not found (`404`)                               |
+| `6`  | `forbidden`     | Permission denied or inactive membership (`403`)         |
+| `7`  | `rate_limited`  | Rate limit exceeded (`429`)                              |
+| `8`  | `retryable`     | Transient server or network error (`5xx`, timeout)       |
+| `9`  | `domain_error`  | Booking conflict or pilot eligibility gate block (`409`) |
+| `10` | `config_error`  | Local config or keyring error                            |
 
 ## Development
 
@@ -130,6 +130,10 @@ make ci        # fmt-check + golangci-lint + go test -race + CGO_ENABLED=0 build
 make build     # builds ./bin/wingmint
 make install   # installs to ~/.local/bin/wingmint
 ```
+
+This repository is mirrored automatically from the `cli/` directory of
+Wingmint's main monorepo. Bug reports, feature requests, and patches are welcome
+via GitHub Issues and Pull Requests.
 
 ## License
 

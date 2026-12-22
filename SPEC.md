@@ -20,6 +20,8 @@
 
 Non-secret profile metadata (club slug, base URL, default profile) lives in `<user-config-dir>/wingmint/config.json` (`~/Library/Application Support/wingmint/` on macOS, `~/.config/wingmint/` on Linux, overridable via `WINGMINT_CONFIG_DIR`).
 
+Each profile stores one versioned record containing the API key and the origin verified by a successful login. Stored keys require the same scheme, host and effective port. An explicit key applies to the selected origin for that command. The CLI blocks cross-origin redirects, including during login. An older key without a verified origin requires a [one-time login](skills/wingmint/SKILL.md#upgrade-an-existing-profile) (exit 4).
+
 ## Output Modes
 
 | Mode             | Flags                          | Behavior                                                                                   |

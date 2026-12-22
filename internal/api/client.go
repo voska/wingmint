@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/voska/wingmint/internal/config"
 	"github.com/voska/wingmint/internal/errfmt"
 )
 
@@ -54,12 +55,11 @@ func safeCheckRedirect(req *http.Request, via []*http.Request) error {
 		return errfmt.New(errfmt.ExitRetryable, "redirect_loop", "stopped after 10 redirects")
 	}
 	if len(via) > 0 {
-		prev := via[0].URL
-		if prev.Scheme == "https" && req.URL.Scheme != "https" {
-			return errfmt.Config("refusing insecure redirect from https to " + req.URL.Scheme)
-		}
-		if !strings.EqualFold(prev.Host, req.URL.Host) {
-			req.Header.Del("Authorization")
+		origin, err := config.URLOrigin(via[0].URL)
+		target, targetErr := config.URLOrigin(req.URL)
+		if err != nil || targetErr != nil || origin != target {
+			return errfmt.Config("redirect blocked because the origin changed").
+				WithHint("confirm the base URL before retrying")
 		}
 	}
 	return nil
@@ -124,7 +124,7 @@ func (c *Client) DoJSON(
 
 	hc := c.HTTPClient
 	if hc == nil {
-		hc = &http.Client{Timeout: defaultTimeout}
+		hc = &http.Client{Timeout: defaultTimeout, CheckRedirect: safeCheckRedirect}
 	}
 	resp, err := hc.Do(req)
 	if err != nil {

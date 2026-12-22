@@ -94,7 +94,7 @@ func TestResolveMemberExactAndAmbiguous(t *testing.T) {
 		case "dan":
 			data = []Member{
 				{ID: "member_1", Name: "Dan Miller", Email: "dan@mintwoodflying.example"},
-				{ID: "member_2", Name: "Dana Brooks", Email: "dana@mintwoodflying.example"},
+				{ID: "member_2", Name: "Dana Reed", Email: "dana@mintwoodflying.example"},
 			}
 		case "Dan Miller":
 			data = []Member{
@@ -115,5 +115,34 @@ func TestResolveMemberExactAndAmbiguous(t *testing.T) {
 	m, err := c.ResolveMember(context.Background(), "Dan Miller", false)
 	if err != nil || m.ID != "member_1" {
 		t.Fatalf("exact match failed: %+v, %v", m, err)
+	}
+}
+
+func TestRedirectOrigins(t *testing.T) {
+	request := func(raw string) *http.Request {
+		req, err := http.NewRequest(http.MethodGet, raw, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return req
+	}
+	for _, tc := range []struct {
+		from, to string
+		allow    bool
+	}{
+		{"https://Example.test", "https://example.test:443/api/v1", true},
+		{"http://localhost", "http://LOCALHOST:80/", true},
+		{"http://localhost:443", "https://localhost:443", false},
+		{"https://localhost:80", "http://localhost:80", false},
+		{"https://example.test", "https://other.example.test", false},
+		{"https://example.test", "https://example.test:444", false},
+	} {
+		err := safeCheckRedirect(request(tc.to), []*http.Request{request(tc.from)})
+		if (err == nil) != tc.allow {
+			t.Errorf("%s to %s: allowed=%v", tc.from, tc.to, err == nil)
+		}
+	}
+	if err := safeCheckRedirect(request("https://example.test"), make([]*http.Request, 10)); errfmt.ExitCode(err) != errfmt.ExitRetryable {
+		t.Error("redirect limit not enforced")
 	}
 }

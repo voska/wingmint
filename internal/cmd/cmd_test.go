@@ -72,7 +72,7 @@ func TestAuthAndReservationEndToEnd(t *testing.T) {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/club":
 			_ = json.NewEncoder(w).Encode(api.Club{
 				Object:   "club",
-				ID:       "org_mfc",
+				ID:       "org_mintwood",
 				Slug:     "mintwood",
 				Name:     "Mintwood Flying Club",
 				Timezone: "America/Chicago",

@@ -13,7 +13,7 @@
 | `--profile`      |                             | `WINGMINT_PROFILE`                  | Club profile name                                    |
 | `--base-url`     |                             | `WINGMINT_BASE_URL`                 | Wingmint origin (default `https://www.wingmint.com`) |
 | `--access-token` |                             | `WINGMINT_TOKEN`                    | Explicit Bearer API key override                     |
-| `--dry-run`      | `-n`, `--noop`, `--preview` |                                     | Validate/preview without writing                     |
+| `--dry-run`      | `-n`, `--noop`, `--preview` |                                     | Preview without writing (see SKILL.md)               |
 | `--no-input`     |                             |                                     | Disable interactive prompts (auto on non-TTY)        |
 | `--force`        | `--yes`, `--assume-yes`     |                                     | Confirm destructive operations                       |
 | `--verbose`      | `-v`                        |                                     | Log HTTP requests to stderr (never logs tokens)      |

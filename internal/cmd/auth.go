@@ -2,8 +2,10 @@ package cmd
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"strings"
 
@@ -94,11 +96,10 @@ func (c *AuthLoginCmd) Run(g *Globals) error {
 		}, "dry_run", "profile", "club.slug", "club.name", "club.auth.key_type", "club.auth.role", "club.auth.scope")
 	}
 
-	backend, err := auth.StoreToken(profileName, token)
-	if err != nil {
-		return err
-	}
-
+	// Save routing metadata first so a config write failure can't replace
+	// a working key. Restore the previous routes if storage fails.
+	previous := *cfg
+	previous.Profiles = maps.Clone(cfg.Profiles)
 	cfg.Profiles[profileName] = config.Profile{
 		BaseURL:  baseURL,
 		ClubSlug: club.Slug,
@@ -113,6 +114,11 @@ func (c *AuthLoginCmd) Run(g *Globals) error {
 	}
 	if err := config.Save(cfg); err != nil {
 		return err
+	}
+
+	backend, err := auth.StoreToken(profileName, token, baseURL)
+	if err != nil {
+		return errors.Join(err, config.Save(&previous))
 	}
 
 	g.Out.Success("authenticated %s (%s) as %s/%s [%s] (stored in %s)", club.Name, profileName, club.Auth.KeyType, club.Auth.Role, club.Auth.Scope, backend)

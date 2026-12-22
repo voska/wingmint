@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/voska/wingmint/internal/errfmt"
@@ -78,7 +80,33 @@ func NormalizeBaseURL(raw string) (string, error) {
 		return DefaultBaseURL, nil
 	}
 	u, err := url.Parse(trimmed)
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+	if err != nil {
+		return "", errfmt.Usage("invalid --base-url: expected https://... (or http://localhost for local dev)")
+	}
+	if _, err := URLOrigin(u); err != nil {
+		return "", err
+	}
+	// Strip a trailing /api/v1 if the user pasted the API root instead of the origin.
+	u.Path = strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/api/v1")
+	u.RawQuery = ""
+	u.Fragment = ""
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+// Origin returns the scheme, canonical host and effective port. An empty
+// result is invalid, including an absent URL (never infer a binding).
+func Origin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	origin, _ := URLOrigin(u)
+	return origin
+}
+
+// URLOrigin validates a parsed target, including redirect locations.
+func URLOrigin(u *url.URL) (string, error) {
+	if u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return "", errfmt.Usage("invalid --base-url: expected https://... (or http://localhost for local dev)")
 	}
 	if u.User != nil {
@@ -87,11 +115,30 @@ func NormalizeBaseURL(raw string) (string, error) {
 	if u.Scheme == "http" && !isLoopbackHost(u.Hostname()) {
 		return "", errfmt.Usage("insecure http:// --base-url is only allowed for loopback hosts (localhost, 127.0.0.1, ::1); use https://")
 	}
-	// Strip a trailing /api/v1 if the user pasted the API root instead of the origin.
-	u.Path = strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/api/v1")
-	u.RawQuery = ""
-	u.Fragment = ""
-	return strings.TrimRight(u.String(), "/"), nil
+	host := u.Hostname()
+	port := "443"
+	if u.Scheme == "http" {
+		port = "80"
+	}
+	if u.Port() != "" {
+		n, err := strconv.ParseUint(u.Port(), 10, 16)
+		if err != nil || n == 0 {
+			return "", errfmt.Usage("use a port from 1 to 65535 in --base-url")
+		}
+		port = strconv.Itoa(int(n))
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		host = ip.String()
+	} else {
+		if strings.ContainsAny(host, "[]:%") || strings.HasPrefix(u.Host, "[") {
+			return "", errfmt.Usage("check the host name in --base-url")
+		}
+		// Avoid Unicode case folding across distinct internationalized names.
+		if strings.IndexFunc(host, func(r rune) bool { return r > 127 }) < 0 {
+			host = strings.ToLower(host)
+		}
+	}
+	return u.Scheme + "://" + net.JoinHostPort(host, port), nil
 }
 
 func isLoopbackHost(host string) bool {

@@ -62,7 +62,7 @@ func MaskToken(token string) string {
 // 2. WINGMINT_TOKEN env var
 // 3. OS keychain
 // 4. Encrypted file keyring fallback
-func ResolveToken(profile, flagToken string) (ResolvedToken, error) {
+func ResolveToken(profile, flagToken, baseURL string) (ResolvedToken, error) {
 	if err := config.ValidateProfileName(profile); err != nil {
 		return ResolvedToken{}, err
 	}
@@ -72,27 +72,53 @@ func ResolveToken(profile, flagToken string) (ResolvedToken, error) {
 	if t := strings.TrimSpace(os.Getenv(envToken)); t != "" {
 		return ResolvedToken{Token: t, Source: "env:" + envToken}, nil
 	}
+	var keychainErr error
 	if !forceFileBackend() {
-		if t, err := keyring.Get(keyringService, profileKey(profile)); err == nil && strings.TrimSpace(t) != "" {
-			return ResolvedToken{Token: strings.TrimSpace(t), Source: "keychain"}, nil
+		record, err := keyring.Get(keyringService, profileKey(profile))
+		if err == nil {
+			return resolveRecord(record, baseURL, "keychain")
+		}
+		if !errors.Is(err, keyring.ErrNotFound) {
+			keychainErr = errfmt.Config("cannot read the OS keychain").
+				WithHint("unlock the OS keychain and retry, or set WINGMINT_KEYRING_BACKEND=file on a host without one")
 		}
 	}
-	t, err := loadEncryptedFile(profile)
-	if err == nil && strings.TrimSpace(t) != "" {
-		return ResolvedToken{Token: strings.TrimSpace(t), Source: "encrypted-file"}, nil
+	record, err := loadEncryptedFile(profile)
+	if err == nil {
+		return resolveRecord(record, baseURL, "encrypted-file")
 	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		// Propagate decryption/corruption/config errors instead of masking them as unauthenticated.
+	if errfmt.ExitCode(err) == errfmt.ExitConfig || !errors.Is(err, os.ErrNotExist) {
 		return ResolvedToken{}, err
+	}
+	if keychainErr != nil {
+		return ResolvedToken{}, keychainErr
 	}
 	return ResolvedToken{}, errfmt.Auth("not authenticated for profile " + profile).
 		WithHint("run `wingmint auth login` or set WINGMINT_TOKEN")
 }
 
+// Internal newlines keep older clients from sending the record as a bearer
+// token. Both stores replace the legacy value in the same slot.
+const recordV1 = "v1\n"
+
+func resolveRecord(record, baseURL, source string) (ResolvedToken, error) {
+	body, versionOK := strings.CutPrefix(record, recordV1)
+	origin, token, ok := strings.Cut(body, "\n")
+	if !versionOK || !ok || origin == "" || !apiKeyRe.MatchString(token) {
+		return ResolvedToken{}, errfmt.Auth("the stored key needs a new login").
+			WithHint("confirm the trusted origin and run `wingmint auth login --profile <name> --base-url <trusted-origin> --token-stdin` with a fresh key")
+	}
+	if origin != config.Origin(baseURL) {
+		return ResolvedToken{}, errfmt.Auth("the stored key does not match the selected origin").
+			WithHint("check the profile and base URL, then retry with the origin verified at login")
+	}
+	return ResolvedToken{Token: token, Source: source}, nil
+}
+
 // StoreToken saves a token to the OS keychain, falling back to an AES-256-GCM
 // encrypted file under the config tokens directory when the keychain is unavailable
 // or WINGMINT_KEYRING_BACKEND=file is set.
-func StoreToken(profile, token string) (string, error) {
+func StoreToken(profile, token, baseURL string) (string, error) {
 	if err := config.ValidateProfileName(profile); err != nil {
 		return "", err
 	}
@@ -100,13 +126,26 @@ func StoreToken(profile, token string) (string, error) {
 	if err := ValidateTokenFormat(trimmed); err != nil {
 		return "", err
 	}
+	origin := config.Origin(baseURL)
+	if origin == "" {
+		return "", errfmt.Config("cannot store a key without a valid login origin")
+	}
+	record := recordV1 + origin + "\n" + trimmed
 	if !forceFileBackend() {
-		if err := keyring.Set(keyringService, profileKey(profile), trimmed); err == nil {
-			_, _ = deleteEncryptedFile(profile)
+		key := profileKey(profile)
+		previous, readErr := keyring.Get(keyringService, key)
+		// Only replace a keychain entry we can restore if file cleanup fails.
+		if (readErr == nil || errors.Is(readErr, keyring.ErrNotFound)) && keyring.Set(keyringService, key, record) == nil {
+			if _, err := deleteEncryptedFile(profile); err != nil {
+				if readErr == nil {
+					return "", errors.Join(err, keyring.Set(keyringService, key, previous))
+				}
+				return "", errors.Join(err, keyring.Delete(keyringService, key))
+			}
 			return "keychain", nil
 		}
 	}
-	if err := saveEncryptedFile(profile, trimmed); err != nil {
+	if err := saveEncryptedFile(profile, record); err != nil {
 		return "", err
 	}
 	return "encrypted-file", nil

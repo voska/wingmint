@@ -181,7 +181,7 @@ func (g *Globals) ClientAndProfile() (*api.Client, string, config.Profile, strin
 	}
 	prof.BaseURL = baseURL
 
-	tok, err := auth.ResolveToken(profileName, g.TokenFlag)
+	tok, err := auth.ResolveToken(profileName, g.TokenFlag, baseURL)
 	if err != nil {
 		return nil, "", config.Profile{}, "", err
 	}
