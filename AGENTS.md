@@ -40,13 +40,13 @@ CLI for humans and AI agents. Data goes to stdout (parseable); hints/progress go
 - Merging changes under `cli/**` to `master` runs `cli-mirror` on GitLab CI, which publishes a clean snapshot commit (no private monorepo history) to `github.com/voska/wingmint` `main`.
 - Pushing a protected annotated tag `cli/vX.Y.Z` mirrors `cli/` and pushes `vX.Y.Z` to `github.com/voska/wingmint`, triggering GitHub Actions + GoReleaser (GitHub Releases, `voska/homebrew-tap`, and `voska/scoop-bucket`).
 
-## Dispatch Skill Copy
+## Limitless Skill Copy
 
-`skills/wingmint/` is mirrored to `https://github.com/voska/wingmint/tree/main/skills/wingmint` and also copied into the Voska Dispatch workspace (`912a3e35-6585-40f7-aa8e-c095eb328688`). After a merge that changes `skills/wingmint/`, update the Dispatch copy once the binary on nightwatch runs the same CLI code (either `wingmint version` reports the merge commit, or `git diff --stat <its commit> <merge commit> -- cli ':!cli/*.md'` prints nothing):
+`skills/wingmint/` is mirrored to `https://github.com/voska/wingmint/tree/main/skills/wingmint` and also copied into the Voska Limitless workspace (`912a3e35-6585-40f7-aa8e-c095eb328688`). After a merge that changes `skills/wingmint/`, update the Limitless copy once the binary on nightwatch runs the same CLI code (either `wingmint version` reports the merge commit, or `git diff --stat <its commit> <merge commit> -- cli ':!cli/*.md'` prints nothing):
 
 ```bash
-dispatch skill update 912a3e35-6585-40f7-aa8e-c095eb328688 --content-file cli/skills/wingmint/SKILL.md
-dispatch skill files upsert 912a3e35-6585-40f7-aa8e-c095eb328688 --path references/COMMANDS.md --content-file cli/skills/wingmint/references/COMMANDS.md
+limitless skill update 912a3e35-6585-40f7-aa8e-c095eb328688 --content-file cli/skills/wingmint/SKILL.md
+limitless skill files upsert 912a3e35-6585-40f7-aa8e-c095eb328688 --path references/COMMANDS.md --content-file cli/skills/wingmint/references/COMMANDS.md
 ```
 
-`skill update` replaces the whole body, so check for edits made in Dispatch before you run it. `dispatch skill get` reports a `content_hash` for the skill and for each file, which is the file's SHA-256. It should equal `shasum -a 256` of the file at the commit last synced. If it differs, bring that edit into the file here first. Afterwards the hashes should equal the files you pushed.
+`skill update` replaces the whole body, so check for edits made in Limitless before you run it. `limitless skill get` reports a `content_hash` for the skill and for each file, which is the file's SHA-256. It should equal `shasum -a 256` of the file at the commit last synced. If it differs, bring that edit into the file here first. Afterwards the hashes should equal the files you pushed.
