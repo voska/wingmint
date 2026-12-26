@@ -185,6 +185,11 @@ func (g *Globals) ClientAndProfile() (*api.Client, string, config.Profile, strin
 	if err != nil {
 		return nil, "", config.Profile{}, "", err
 	}
+	// A token from a flag or WINGMINT_TOKEN can belong to another club than the
+	// profile, so its cached timezone doesn't apply.
+	if tok.Source == "flag" || strings.HasPrefix(tok.Source, "env:") {
+		prof.Timezone = ""
+	}
 	client := api.NewClient(baseURL, tok.Token, g.Version, g.Verbose, g.Out.Stderr)
 	return client, profileName, prof, tok.Source, nil
 }

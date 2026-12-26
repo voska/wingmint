@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -237,5 +238,64 @@ func TestAuthAndReservationEndToEnd(t *testing.T) {
 	code = Execute([]string{"reservations", "list", "--json"}, info, strings.NewReader(""), &out, &errBuf)
 	if code != errfmt.ExitEmpty {
 		t.Fatalf("empty list exit=%d, want %d", code, errfmt.ExitEmpty)
+	}
+}
+
+func TestTokenOverrideUsesItsOwnClubTimezone(t *testing.T) {
+	storedKey, otherKey := "wm_sk_live_"+rand.Text(), "wm_sk_live_"+rand.Text()
+	var startAt any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/club":
+			tz := "America/Chicago"
+			if r.Header.Get("Authorization") == "Bearer "+otherKey {
+				tz = "America/Los_Angeles"
+			}
+			_ = json.NewEncoder(w).Encode(api.Club{Object: "club", Slug: "club", Name: "Club", Timezone: tz})
+		case "/api/v1/reservations":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			startAt = body["start_at"]
+			_ = json.NewEncoder(w).Encode(api.ReservationPreview{Object: "reservation_preview", DryRun: true, OK: true})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	run := func(args ...string) {
+		t.Helper()
+		var out, errBuf bytes.Buffer
+		if code := Execute(args, BuildInfo{Version: "test"}, strings.NewReader(storedKey+"\n"), &out, &errBuf); code != errfmt.ExitOK {
+			t.Fatalf("%v exit=%d err=%s", args, code, errBuf.String())
+		}
+	}
+	t.Setenv("WINGMINT_CONFIG_DIR", t.TempDir())
+	t.Setenv("WINGMINT_KEYRING_BACKEND", "file")
+	t.Setenv("WINGMINT_KEYRING_PASSPHRASE", "test-pass")
+	t.Setenv("WINGMINT_TOKEN", "")
+	run("auth", "login", "--token-stdin", "--base-url", srv.URL)
+
+	create := []string{
+		"reservations", "create",
+		"--aircraft-id", "aircraft_01hk7ap9z3pvrq6m8we4xtns52",
+		"--start", "2026-12-22 10:30", "--end", "2026-12-22 12:30", "--dry-run", "--json",
+	}
+	for _, tc := range []struct{ name, env, flag, want string }{
+		{"stored key", "", "", "2026-12-22T16:30:00Z"},
+		{"WINGMINT_TOKEN", otherKey, "", "2026-12-22T18:30:00Z"},
+		{"--access-token", "", otherKey, "2026-12-22T18:30:00Z"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("WINGMINT_TOKEN", tc.env)
+			args := create
+			if tc.flag != "" {
+				args = append([]string{"--access-token", tc.flag}, create...)
+			}
+			run(args...)
+			if startAt != tc.want {
+				t.Fatalf("start_at = %v, want %s", startAt, tc.want)
+			}
+		})
 	}
 }
